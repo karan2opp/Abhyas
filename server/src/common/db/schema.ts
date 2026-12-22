@@ -2,6 +2,7 @@ export * from "../../module/auth/user.schema.js";
 export * from "../../module/organisations/organisation.schema.js";
 export * from "../../module/organisations/invite.schema.js";
 export * from "../../module/classrooms/classroom.schema.js";
+export * from "../../module/classroom_questions/classroom_question.schema.js";
 export * from "../../module/groups/group.schema.js";
 export * from "../../module/assignments/assignment.schema.js";
 export * from "../../module/exam/exam.schema.js";

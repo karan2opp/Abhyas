@@ -5,6 +5,7 @@ import { serve } from "inngest/express";
 import authRoutes from "./module/auth/auth.route.js";
 import organisationsRouter from "./module/organisations/organisation.route.js";
 import classroomsRouter from "./module/classrooms/classroom.route.js";
+import classroomQuestionsRouter from "./module/classroom_questions/classroom_question.route.js";
 import groupsRouter from "./module/groups/group.route.js";
 import assignmentsRouter from "./module/assignments/assignment.route.js";
 import examRouter from "./module/exam/exam.route.js";
@@ -65,6 +66,7 @@ app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
 app.use("/api/organisations", organisationsRouter)
+app.use("/api/classrooms/:id/questions", classroomQuestionsRouter)
 app.use("/api/classrooms", classroomsRouter)
 app.use("/api/groups", groupsRouter)
 app.use("/api/assignments", assignmentsRouter)

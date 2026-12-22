@@ -450,16 +450,19 @@ const getMyClassrooms = async (teacherId: string, paging: PageParams, search?: s
     return toPage(rows, Number(total?.value) || 0, paging);
 };
 
+// A teacher or manager who runs the classroom, or a student who is in it.
+const assertCanViewClassroom = async (requester: Requester, classroomId: string) => {
+    if (requester.role !== "student") return assertCanManageClassroom(requester, classroomId);
+
+    const [membership] = await db.select().from(classroomStudents).where(
+        and(eq(classroomStudents.classroomId, classroomId), eq(classroomStudents.studentId, requester.id), eq(classroomStudents.status, "active"))
+    );
+    if (!membership) throw ApiError.notFound("Classroom not found");
+};
+
 // ── Get one classroom (a teacher or manager who runs it, or a student who is in it) ──
 const getClassroomById = async (classroomId: string, requester: Requester) => {
-    if (requester.role === "student") {
-        const [membership] = await db.select().from(classroomStudents).where(
-            and(eq(classroomStudents.classroomId, classroomId), eq(classroomStudents.studentId, requester.id), eq(classroomStudents.status, "active"))
-        );
-        if (!membership) throw ApiError.notFound("Classroom not found");
-    } else {
-        await assertCanManageClassroom(requester, classroomId);
-    }
+    await assertCanViewClassroom(requester, classroomId);
 
     const [classroom] = await db.select().from(classrooms).where(eq(classrooms.id, classroomId));
     if (!classroom) throw ApiError.notFound("Classroom not found");
@@ -603,6 +606,8 @@ const getAllJoins = async (paging: PageParams, search?: string) => {
 };
 
 export {
+    assertCanManageClassroom,
+    assertCanViewClassroom,
     getClassroomJoins,
     getAllJoins,
     createClassroom,

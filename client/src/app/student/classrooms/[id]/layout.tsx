@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ThemeSwitch } from "@/components/layout/ThemeSwitch";
 import { SignOutButton } from "@/components/layout/SignOutButton";
 import { ClassroomMobileNav } from "@/components/layout/ClassroomMobileNav";
-import { ArrowLeft, ClipboardList, FileText, Users, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ClipboardList, FileText, HelpCircle, Users, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { getClassroomService } from "../../../teacher/classrooms/classroom.service";
 import { ClassroomContext, type Classroom } from "./ClassroomContext";
@@ -15,6 +15,7 @@ import { useAuthStore } from "@/store/authStore";
 const navItems = [
   { href: "assignments", label: "Assignments", icon: ClipboardList },
   { href: "exams", label: "Exams", icon: FileText },
+  { href: "questions", label: "Questions", icon: HelpCircle },
   { href: "groups", label: "Groups", icon: Users },
 ];
 

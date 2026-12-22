@@ -4,7 +4,7 @@ import { ApiError } from "../../common/utils/ApiError.js";
 import { parsePageParams } from "../../common/utils/pagination.js";
 import * as classroomService from "./classroom.service.js";
 
-const toRequester = (req: Request) => ({
+export const toRequester = (req: Request) => ({
     id: req.user!.id,
     role: req.user!.role,
     organisationId: req.user!.organisationId,

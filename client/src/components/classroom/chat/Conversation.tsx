@@ -70,6 +70,8 @@ export function Conversation({ classroomId, chatId, onSaved, onStale }: Conversa
 
   const isOpen = useRef(true);
   const openedWith = useRef(chatId);
+  // The id a new chat got with its first reply. `chatId` follows a little later, and the student may already send more.
+  const savedAs = useRef<string | null>(null);
   useEffect(() => {
     isOpen.current = true;
     if (openedWith.current) {
@@ -113,10 +115,11 @@ export function Conversation({ classroomId, chatId, onSaved, onStale }: Conversa
     clearReply();
     setSending(message);
     try {
-      const saved = await sendChatMessageService(classroomId, chatId, message, {
+      const saved = await sendChatMessageService(classroomId, chatId ?? savedAs.current, message, {
         onText: addToReply,
         onReset: clearReply,
       });
+      savedAs.current = saved.chat.id;
       setMessages((list) => [...(list ?? []), ...saved.messages]);
       onSaved(saved.chat, isOpen.current);
     } catch (err: any) {

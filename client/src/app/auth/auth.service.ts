@@ -100,7 +100,8 @@ export const loginService = async (credentials: any) => {
     const res = await api.post("/auth/login", credentials);
     return res.data;
   } catch (error: any) {
-    throw new Error(error.response?.data?.message || "Failed to login");
+    const fallback = error.response ? "Failed to login" : "Can't reach the server. Check your internet connection and try again.";
+    throw new Error(error.response?.data?.message || fallback);
   }
 };
 

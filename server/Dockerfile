@@ -14,8 +14,7 @@ COPY python/pdf_extractor/requirements.txt python/pdf_extractor/requirements.txt
 RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r python/pdf_extractor/requirements.txt
 ENV PYTHON_BIN=/opt/venv/bin/python
 
-# All dependencies are installed, including dev ones: the build needs TypeScript, and the start command runs the
-# database migration tool (drizzle-kit).
+# All dependencies are installed, including dev ones: the build needs TypeScript.
 COPY package.json package-lock.json ./
 RUN npm ci
 
@@ -25,5 +24,5 @@ RUN npm run build
 ENV NODE_ENV=production
 USER node
 
-# Render sets PORT. The database is brought up to date, then the server starts.
-CMD ["sh", "-c", "npm run db:migrate && node ./dist/src/index.js"]
+# Render sets PORT. The server brings the database up to date itself before it accepts requests (see src/index.ts).
+CMD ["node", "./dist/src/index.js"]

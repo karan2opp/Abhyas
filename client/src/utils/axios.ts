@@ -1,5 +1,6 @@
 import axios from "axios";
 import { apiBaseUrl } from "@/lib/apiUrl";
+import { isServerUnavailable, waitForServer } from "@/lib/serverStart";
 import { useAuthStore } from "../store/authStore";
 
 const api = axios.create({
@@ -38,10 +39,21 @@ const processQueue = (error: any, token: string | null = null) => {
   failedQueue = [];
 };
 
+// Requests that are safe to send again when it isn't known whether the first one arrived. Anything that creates or submits
+// something is left out, so it can never happen twice.
+const isSafeToRepeat = (config: any) =>
+  config.method === "get" || ["/auth/login", "/auth/refreshToken"].includes(config.url);
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+
+    // The server is asleep or restarting: wait for it, then send the request again, once.
+    if (originalRequest && !originalRequest._waited && isServerUnavailable(error) && isSafeToRepeat(originalRequest)) {
+      originalRequest._waited = true;
+      if (await waitForServer()) return api(originalRequest);
+    }
 
     // If error is 401 and we haven't retried yet, and it's not the refresh or logout endpoint
     if (

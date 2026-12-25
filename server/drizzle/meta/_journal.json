@@ -365,6 +365,55 @@
       "when": 1794500051000,
       "tag": "0050_classroom_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1794500052000,
+      "tag": "0051_classroom_syllabus",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794500053000,
+      "tag": "0052_classroom_question_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1794500054000,
+      "tag": "0053_classroom_question_soft_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1794500055000,
+      "tag": "0054_syllabus_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1794500056000,
+      "tag": "0055_study_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1794500057000,
+      "tag": "0056_study_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1794500058000,
+      "tag": "0057_untimed_practice_tests",
+      "breakpoints": true
     }
   ]
 }

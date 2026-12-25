@@ -19,7 +19,7 @@ interface ExamEntry {
   endTime: string | null;
   groupId: string | null;
   joinCode?: string;
-  mySubmission?: { id: string; status: string } | null;
+  mySubmission?: { id: string; status: string; startedAt: string | null } | null;
 }
 
 export default function StudentGroupExamsPage() {
@@ -123,7 +123,7 @@ export default function StudentGroupExamsPage() {
                   <ExamSchedule startTime={exam.startTime} endTime={exam.endTime} totalMarks={exam.totalMarks} />
                 </div>
               </div>
-              <ExamActionButton exam={exam} starting={startingExamId === exam.id} onStart={() => handleStartExam(exam.id)} />
+              <ExamActionButton exam={exam} classroomId={classroomId} starting={startingExamId === exam.id} onStart={() => handleStartExam(exam.id)} />
             </div>
           ))}
         </div>

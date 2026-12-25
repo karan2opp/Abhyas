@@ -7,6 +7,13 @@ export type SolvedFilter = "all" | "solved" | "unsolved";
 // The video link is shown openly.
 export interface ClassroomQuestion {
   id: string;
+  // Its number in the classroom, from 1; stays the same when other questions are deleted.
+  number: number;
+  // Its place in the syllabus; null when it has none.
+  moduleId: string | null;
+  moduleName: string | null;
+  topicId: string | null;
+  topicName: string | null;
   type: "mcq" | "descriptive";
   questionText: string;
   imageUrl: string | null;
@@ -21,12 +28,38 @@ export interface QuestionSolution {
   solution: string;
 }
 
-export type QuestionList = Page<ClassroomQuestion> & {
-  potd: ClassroomQuestion | null;
-  counts: Record<SolvedFilter, number>;
+export interface QuestionCounts {
+  total: number;
+  // By the person looking.
+  solved: number;
+}
+
+export type QuestionModule = QuestionCounts & {
+  id: string;
+  name: string;
+  topics: (QuestionCounts & { id: string; name: string })[];
+  withoutTopic: QuestionCounts;
 };
 
+export type QuestionsOverview = QuestionCounts & {
+  potd: ClassroomQuestion | null;
+  // The syllabus's modules; empty when the classroom has no syllabus.
+  modules: QuestionModule[];
+  withoutModule: QuestionCounts;
+};
+
+export interface QuestionScope {
+  filter?: SolvedFilter;
+  // "none" for the questions without a module, or without a topic.
+  moduleId?: string;
+  topicId?: string;
+  // Only the question with this number.
+  number?: number;
+}
+
 export interface QuestionForm {
+  moduleId: string;
+  topicId: string;
   type: "mcq" | "descriptive";
   questionText: string;
   options: string[];
@@ -42,6 +75,8 @@ const base = (classroomId: string) => `/classrooms/${classroomId}/questions`;
 // Sent as multipart because it can carry a picture.
 const toFormData = (form: QuestionForm) => {
   const data = new FormData();
+  data.append("moduleId", form.moduleId);
+  data.append("topicId", form.topicId);
   data.append("type", form.type);
   data.append("questionText", form.questionText);
   data.append("solution", form.solution);
@@ -55,9 +90,15 @@ const toFormData = (form: QuestionForm) => {
   return data;
 };
 
-// One page of the questions, newest first, with today's Problem of the Day and the solved counts.
-export const listClassroomQuestionsService = async (classroomId: string, page = 1, limit = 10, filter: SolvedFilter = "all") => {
-  const res = await api.get(base(classroomId), { params: { page, limit, filter } });
+// Today's Problem of the Day, and the modules with how many questions each has.
+export const getQuestionsOverviewService = async (classroomId: string): Promise<{ data: QuestionsOverview }> => {
+  const res = await api.get(`${base(classroomId)}/overview`);
+  return res.data;
+};
+
+// One page of the questions, Q1 first.
+export const listClassroomQuestionsService = async (classroomId: string, page = 1, limit = 10, scope: QuestionScope = {}): Promise<{ data: Page<ClassroomQuestion> }> => {
+  const res = await api.get(base(classroomId), { params: { page, limit, ...scope } });
   return res.data;
 };
 

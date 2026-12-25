@@ -43,17 +43,32 @@ export function takeStreamEvents(buffer: string): { events: StreamEvent[]; rest:
  * axios instance, so sign-in refresh and the base URL work as for every other call. A failure before the stream starts
  * (bad request, not signed in) rejects like any other axios error, so callers can keep reading
  * `err.response.data.message`; a failure after it starts is rejected in the same shape.
+ *
+ * The reply is read directly, not through axios's `onDownloadProgress`: that reports only 3 times a second, so the text
+ * would appear in jumps.
  */
 export async function streamPost<T>(path: string, body: unknown, handlers: ChatStreamHandlers = {}): Promise<T> {
-  let consumed = 0;
+  let stream: ReadableStream<Uint8Array>;
+  try {
+    stream = (await api.post(path, body, { adapter: "fetch", responseType: "stream" })).data;
+  } catch (err: any) {
+    // An ordinary error reply arrives as a stream here; turn it back into the object callers expect.
+    if (err?.response?.data instanceof ReadableStream) {
+      err.response.data = await new Response(err.response.data).json().catch(() => null);
+    }
+    throw err;
+  }
+
   let result: T | undefined;
   let gotResult = false;
-  let failure: Error | undefined;
-
-  const handle = (text: string) => {
-    if (consumed > text.length) consumed = 0;
-    const { events, rest } = takeStreamEvents(text.slice(consumed));
-    consumed = text.length - rest.length;
+  let buffer = "";
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const { events, rest } = takeStreamEvents(buffer + decoder.decode(value, { stream: true }));
+    buffer = rest;
     for (const event of events) {
       if (event.type === "delta") handlers.onText?.(event.text);
       else if (event.type === "reset") handlers.onReset?.();
@@ -63,34 +78,11 @@ export async function streamPost<T>(path: string, body: unknown, handlers: ChatS
       } else if (event.type === "error") {
         const error: any = new Error(event.message);
         error.response = { status: event.status ?? 500, data: { message: event.message } };
-        failure = error;
+        throw error;
       }
     }
-  };
-
-  try {
-    const res = await api.post(path, body, {
-      responseType: "text",
-      onDownloadProgress: (progress: any) => {
-        const text = progress?.event?.target?.responseText;
-        if (typeof text === "string") handle(text);
-      },
-    });
-    // The last piece may arrive without a progress event of its own.
-    if (typeof res.data === "string") handle(res.data);
-  } catch (err: any) {
-    // An ordinary error reply (not a stream) arrives as text here; turn it back into the object callers expect.
-    if (typeof err?.response?.data === "string") {
-      try {
-        err.response.data = JSON.parse(err.response.data);
-      } catch {
-        // leave it as it is
-      }
-    }
-    throw err;
   }
 
-  if (failure) throw failure;
   if (!gotResult) throw new Error("The reply ended before it was finished. Please try again.");
   return result as T;
 }

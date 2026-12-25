@@ -64,6 +64,8 @@ export default function ExamAttemptPage() {
   if (questions.length === 0) return <div className="flex items-center justify-center h-full bg-[#050505] text-white">No questions in this exam.</div>;
 
   const totalMarks = questions.reduce((acc, q) => acc + (q.marks || 0), 0);
+  // A test the student made for themselves has no time limit.
+  const isPractice = !!examData.practiceStudentId;
   const duration = examData.duration || 60;
 
   // The clock starts when the student presses "Proceed to Exam", not when the exam was opened. Until then there is no end time.
@@ -83,12 +85,12 @@ export default function ExamAttemptPage() {
       initialAnswers={initialAnswers}
       initialTextAnswers={initialTextAnswers}
       // The time runs from when the student pressed Proceed. Someone who has already begun (a reload) skips the instructions.
-      clock={{ kind: "timer", endTime: submissionData.startedAt ? new Date(submissionData.startedAt).getTime() + duration * 60 * 1000 : null }}
+      clock={isPractice ? { kind: "none" } : { kind: "timer", endTime: submissionData.startedAt ? new Date(submissionData.startedAt).getTime() + duration * 60 * 1000 : null }}
       skipInstructions={!!submissionData.startedAt}
       onProceed={handleProceed}
       onBack={() => (window.history.length > 1 ? router.back() : router.push("/student"))}
       instructionStats={[
-        { label: "Duration", value: `${duration} mins` },
+        ...(isPractice ? [] : [{ label: "Duration", value: `${duration} mins` }]),
         { label: "Questions", value: String(questions.length) },
         { label: "Marks", value: String(totalMarks), accent: true },
         { label: "Sections", value: String(examData.sections?.length || 1) },

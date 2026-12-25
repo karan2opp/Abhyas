@@ -9,13 +9,15 @@ export const exams = pgTable("exams", {
   title: text("title").notNull(),
   type: text("type").$type<"SCHEDULED" | "ON_DEMAND">().default("SCHEDULED").notNull(),
   instructions: text("instructions").array(),
-  duration: integer("duration").notNull(), // in minutes
+  duration: integer("duration").notNull(), // in minutes; 0 = no time limit (practice tests)
   createdBy: text("created_by").references(() => users.id).notNull(),
   // Nullable for backward compatibility with exams created before classroom scoping
   // existed. New exams should always set classroomId; groupId null = class-wide,
   // set = restricted to that group's members.
   classroomId: text("classroom_id").references(() => classrooms.id, { onDelete: "cascade" }),
   groupId: text("group_id").references(() => groups.id, { onDelete: "cascade" }),
+  // Set on a practice test a student made for themselves: only this student can see or take it, never a teacher or manager.
+  practiceStudentId: text("practice_student_id").references(() => users.id, { onDelete: "cascade" }),
   // Kept regardless of classroom scoping — a classroom/group member can start the
   // exam directly via membership (no code), but the code still works as-is.
   joinCode: text("join_code").unique().notNull(),

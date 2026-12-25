@@ -24,7 +24,8 @@ const ExtractedLineZodSchema = z.object({
 
 const ExtractedTableZodSchema = z.object({
     bbox: z.array(z.number()),
-    header: z.array(z.string()).nullable(),
+    // A merged heading cell comes back as null; it is kept as empty text.
+    header: z.array(z.string().nullable().transform((cell) => cell ?? "")).nullable(),
     rows: z.array(z.array(z.string().nullable())),
 });
 
@@ -54,6 +55,13 @@ export type ExtractedLine = z.infer<typeof ExtractedLineZodSchema>;
 export type ExtractedPage = z.infer<typeof ExtractedPageZodSchema>;
 export type ExtractPdfResult = z.infer<typeof ExtractPdfResultZodSchema>;
 
+export class PdfTooLongError extends Error {
+    constructor(readonly pageCount: number) {
+        super(`PDF has ${pageCount} pages`);
+        this.name = "PdfTooLongError";
+    }
+}
+
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const SCRIPT_PATH = path.join(process.cwd(), "python", "pdf_extractor", "extract.py");
 
@@ -62,18 +70,22 @@ const SCRIPT_PATH = path.join(process.cwd(), "python", "pdf_extractor", "extract
  * digital-vs-scanned flag) via a one-shot PyMuPDF subprocess — no persistent
  * Python process, no network hop, bundled in the same deploy as the Node
  * server. `outputDir` receives extracted image files and page renders; the
- * caller owns uploading/cleaning those up.
+ * caller owns uploading/cleaning those up. A PDF longer than `maxPages` is
+ * refused before any page is read (PdfTooLongError).
  */
-export async function extractPdf(pdfPath: string, outputDir: string): Promise<ExtractPdfResult> {
+export async function extractPdf(pdfPath: string, outputDir: string, maxPages?: number): Promise<ExtractPdfResult> {
     let stdout: string;
     try {
-        const result = await execFileAsync(PYTHON_BIN, [SCRIPT_PATH, pdfPath, outputDir], {
+        const args = [SCRIPT_PATH, pdfPath, outputDir, ...(maxPages ? ["--max-pages", String(maxPages)] : [])];
+        const result = await execFileAsync(PYTHON_BIN, args, {
             maxBuffer: 50 * 1024 * 1024,
             timeout: 120_000,
         });
         stdout = result.stdout;
     } catch (err: any) {
         const stderr = err?.stderr?.toString?.() || "";
+        const tooLong = /too_many_pages: (\d+)/.exec(stderr);
+        if (tooLong) throw new PdfTooLongError(Number(tooLong[1]));
         throw new Error(`PDF extraction failed: ${stderr || err.message}`);
     }
 

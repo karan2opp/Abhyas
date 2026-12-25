@@ -15,6 +15,12 @@ export const startScopedExamService = async (examId: string) => {
   return res.data;
 };
 
+// The questions of an exam that has ended, for a student who didn't take it.
+export const getClosedExamService = async (examId: string) => {
+  const res = await api.get(`/submissions/closed-exam/${examId}`);
+  return res.data;
+};
+
 export const getMyExamsService = async (classroomId?: string, groupId?: string, page?: number, limit?: number, search?: string, category?: string) => {
   const res = await api.get("/exams/me", { params: { classroomId, groupId, page, limit, search, category } });
   return res.data;

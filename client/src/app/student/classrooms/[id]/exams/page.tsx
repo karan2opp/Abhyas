@@ -20,7 +20,7 @@ interface ExamEntry {
   endTime: string | null;
   joinCode?: string;
   category?: "upcoming" | "inprogress" | "closed";
-  mySubmission?: { id: string; status: string; score: number | null } | null;
+  mySubmission?: { id: string; status: string; startedAt: string | null; score: number | null } | null;
 }
 
 type CategoryKey = "all" | "upcoming" | "inprogress" | "closed";
@@ -90,6 +90,7 @@ export default function StudentClassroomExamsPage() {
 
   const statusInfo = (exam: ExamEntry) => {
     const sub = exam.mySubmission;
+    if (exam.category === "closed" && (!sub || sub.status === "inprogress")) return { label: "Closed", cls: "bg-red-500/10 text-red-300 border-red-500/30" };
     if (!sub) return { label: "Not Attempted", cls: "bg-zinc-800/60 text-zinc-400 border-zinc-700" };
     if (sub.status === "inprogress") return { label: "In Progress", cls: "bg-amber-500/10 text-amber-300 border-amber-500/30" };
     if (sub.status === "evaluating") return { label: "Evaluating", cls: "bg-orange-500/10 text-orange-300 border-orange-500/30" };
@@ -170,7 +171,7 @@ export default function StudentClassroomExamsPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
                   <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${st.cls}`}>{st.label}</span>
-                  <ExamActionButton exam={exam} starting={startingExamId === exam.id} onStart={() => handleStartExam(exam.id)} />
+                  <ExamActionButton exam={exam} classroomId={classroomId} starting={startingExamId === exam.id} onStart={() => handleStartExam(exam.id)} />
                 </div>
               </div>
             );

@@ -6,6 +6,8 @@ import authRoutes from "./module/auth/auth.route.js";
 import organisationsRouter from "./module/organisations/organisation.route.js";
 import classroomsRouter from "./module/classrooms/classroom.route.js";
 import classroomQuestionsRouter from "./module/classroom_questions/classroom_question.route.js";
+import classroomSyllabusRouter from "./module/classroom_syllabus/classroom_syllabus.route.js";
+import studyChatRouter from "./module/study_chat/study_chat.route.js";
 import groupsRouter from "./module/groups/group.route.js";
 import assignmentsRouter from "./module/assignments/assignment.route.js";
 import examRouter from "./module/exam/exam.route.js";
@@ -56,6 +58,12 @@ app.use(cors({
     credentials: true,
 }));
 
+// The same check for the website, which can only read answers that carry the CORS headers added above. It uses this to wait
+// for a server that is still starting.
+app.get("/api/health", (_req, res) => {
+    res.status(200).json({ ok: true });
+});
+
 // Inngest sends the results of every completed step with each call, so a long job (a whole book) quickly
 // outgrows the 100 KB default body limit. Registered before the global parser so this limit applies.
 app.use("/api/inngest", express.json({ limit: "50mb" }), serve({ client: inngest, functions: [...generationAgentFunctions, ...questionBankFunctions, ...bookFunctions, ...rubricFunctions] }));
@@ -67,6 +75,8 @@ app.use(cookieParser());
 app.use("/api/auth", authRoutes);
 app.use("/api/organisations", organisationsRouter)
 app.use("/api/classrooms/:id/questions", classroomQuestionsRouter)
+app.use("/api/classrooms/:id/syllabus", classroomSyllabusRouter)
+app.use("/api/classrooms/:id/chat", studyChatRouter)
 app.use("/api/classrooms", classroomsRouter)
 app.use("/api/groups", groupsRouter)
 app.use("/api/assignments", assignmentsRouter)

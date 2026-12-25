@@ -54,6 +54,7 @@ export function QuestionCard({ classroomId, question, isPotd, canManage, onToggl
     )}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-base font-bold text-white tabular-nums">Q{question.number}</span>
           {isPotd && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-orange-600 text-white border-orange-500">
               <Sparkles className="h-3 w-3" /> Problem of the Day
@@ -74,6 +75,12 @@ export function QuestionCard({ classroomId, question, isPotd, canManage, onToggl
           </div>
         )}
       </div>
+
+      {question.moduleName && (
+        <p className="text-xs text-zinc-400 wrap-break-word">
+          {question.moduleName}{question.topicName && ` › ${question.topicName}`}
+        </p>
+      )}
 
       {question.questionText && (
         <QuestionText description={question.questionText} className="text-white text-sm sm:text-base leading-relaxed" />
@@ -113,7 +120,7 @@ export function QuestionCard({ classroomId, question, isPotd, canManage, onToggl
           >
             <span className={cn(
               "h-5 w-5 rounded-md border flex items-center justify-center transition-colors",
-              question.solved ? "bg-emerald-600 border-emerald-500" : "border-white/30"
+              question.solved ? "bg-emerald-600 border-emerald-500" : "border-white/25"
             )}>
               {question.solved && <Check className="h-3.5 w-3.5 text-white" />}
             </span>

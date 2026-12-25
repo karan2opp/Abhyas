@@ -369,7 +369,7 @@ const listExamsForClassroom = async (classroomId: string, requester: Requester, 
         : await PermissionService.teacher.canManageClassroom(requester.id, classroomId);
     if (!canManageClassroom) throw ApiError.forbidden("You are not authorized to view this classroom's exams");
 
-    const baseConditions = [eq(exams.classroomId, classroomId), ne(exams.status, "UNSAVED")];
+    const baseConditions = [eq(exams.classroomId, classroomId), ne(exams.status, "UNSAVED"), isNull(exams.practiceStudentId)];
     if (groupId) baseConditions.push(eq(exams.groupId, groupId));
     if (search) baseConditions.push(ilike(exams.title, `%${search}%`));
 
@@ -546,6 +546,8 @@ const getMyExams = async (studentId: string, classroomId?: string, groupId?: str
     const conditions = [
         inArray(exams.classroomId, classroomIds),
         eq(exams.status, "PUBLISHED"),
+        // Practice tests are opened from the study chat, not from the classroom's exams.
+        isNull(exams.practiceStudentId),
         or(isNull(exams.publishTime), lte(exams.publishTime, new Date()))
     ];
     if (search) conditions.push(ilike(exams.title, `%${search}%`));
@@ -575,15 +577,13 @@ const getMyExams = async (studentId: string, classroomId?: string, groupId?: str
         const sub = subMap[e.id] || null;
         const subStatus = sub?.status;
         let cat: "upcoming" | "inprogress" | "closed";
-        if (subStatus === "inprogress") cat = "inprogress";
-        else if (subStatus === "submitted" || subStatus === "evaluating") cat = "closed";
-        else if (e.type === "SCHEDULED") {
-            if (e.startTime && now < new Date(e.startTime)) cat = "upcoming";
-            else if (e.endTime && now > new Date(e.endTime)) cat = "closed";
-            else cat = "inprogress";
-        } else {
-            cat = "inprogress"; // ON_DEMAND is available now
-        }
+        // Flexible (ON_DEMAND) exams can have a start and end time too. An attempt that has begun goes on after the end, until
+        // its own time is up; one that was only opened can't begin any more.
+        if (subStatus === "submitted" || subStatus === "evaluating") cat = "closed";
+        else if (subStatus === "inprogress" && sub.startedAt) cat = "inprogress";
+        else if (e.endTime && now > e.endTime) cat = "closed";
+        else if (e.startTime && now < e.startTime) cat = "upcoming";
+        else cat = "inprogress";
         return { ...e, mySubmission: sub, category: cat };
     });
 

@@ -12,6 +12,7 @@ import {
   updateClassroomQuestionService,
   type ClassroomQuestion,
   type QuestionForm,
+  type QuestionModule,
   type QuestionSolution,
 } from "@/services/classroomQuestions.service";
 
@@ -21,14 +22,21 @@ interface QuestionFormDialogProps {
   onOpenChange: (open: boolean) => void;
   // The question being edited, with its answer; null to add a new one.
   editing: { question: ClassroomQuestion; solution: QuestionSolution } | null;
-  onSaved: () => void;
+  // The syllabus's modules to choose from; empty when the classroom has no syllabus.
+  modules: QuestionModule[];
+  // Where a new question starts: the module and topic that are open.
+  startIn: { moduleId: string; topicId: string };
+  // `added` is true for a new question, false for an edited one.
+  onSaved: (question: { moduleId: string | null }, added: boolean) => void;
 }
 
 const MAX_OPTIONS = 6;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const OPTION_LETTERS = "ABCDEF";
 
-const initialForm = (editing: QuestionFormDialogProps["editing"]): QuestionForm => ({
+const initialForm = (editing: QuestionFormDialogProps["editing"], startIn: QuestionFormDialogProps["startIn"]): QuestionForm => ({
+  moduleId: editing ? editing.question.moduleId ?? "" : startIn.moduleId,
+  topicId: editing ? editing.question.topicId ?? "" : startIn.topicId,
   type: editing?.question.type ?? "mcq",
   questionText: editing?.question.questionText ?? "",
   options: editing?.question.type === "mcq" ? editing.question.options : ["", ""],
@@ -43,13 +51,15 @@ const underline = "w-full py-3 text-white text-sm border-b transition-colors pla
 const area = "w-full bg-[#18181b] border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-white/30 transition-all text-sm resize-y";
 
 // The parent gives this a new `key` each time it opens, so the form starts from `editing` (or empty) every time.
-export function QuestionFormDialog({ classroomId, open, onOpenChange, editing, onSaved }: QuestionFormDialogProps) {
-  const [form, setForm] = useState<QuestionForm>(() => initialForm(editing));
+export function QuestionFormDialog({ classroomId, open, onOpenChange, editing, modules, startIn, onSaved }: QuestionFormDialogProps) {
+  const [form, setForm] = useState<QuestionForm>(() => initialForm(editing, startIn));
   // The picture shown in the form: the new file's preview, or the saved one.
   const [imagePreview, setImagePreview] = useState<string | null>(editing?.question.imageUrl ?? null);
   const [saving, setSaving] = useState(false);
 
   const set = <K extends keyof QuestionForm>(key: K, value: QuestionForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const topics = modules.find((module) => module.id === form.moduleId)?.topics ?? [];
 
   const setOption = (i: number, value: string) => set("options", form.options.map((o, j) => (j === i ? value : o)));
 
@@ -78,6 +88,8 @@ export function QuestionFormDialog({ classroomId, open, onOpenChange, editing, o
 
   // The same checks as the server, so the teacher sees the problem before anything is sent.
   const problem = (): string | null => {
+    if (modules.length > 0 && !form.moduleId) return "Choose a module";
+    if (topics.length > 0 && !form.topicId) return "Choose a topic";
     if (!form.questionText.trim() && !imagePreview) return "Write the question or add a picture of it";
     if (form.type === "mcq") {
       if (form.options.some((o) => !o.trim())) return "Fill in every option or remove the empty ones";
@@ -97,11 +109,12 @@ export function QuestionFormDialog({ classroomId, open, onOpenChange, editing, o
     const payload = { ...form, questionText: form.questionText.trim(), solution: form.solution.trim(), videoUrl: form.videoUrl.trim(), options: form.options.map((o) => o.trim()) };
     setSaving(true);
     try {
-      if (editing) await updateClassroomQuestionService(classroomId, editing.question.id, payload);
-      else await createClassroomQuestionService(classroomId, payload);
-      toast.success(editing ? "Question updated" : "Question added");
+      const res = editing
+        ? await updateClassroomQuestionService(classroomId, editing.question.id, payload)
+        : await createClassroomQuestionService(classroomId, payload);
+      toast.success(editing ? `Q${res.data.number} updated` : `Added as Q${res.data.number}`);
       onOpenChange(false);
-      onSaved();
+      onSaved(res.data, !editing);
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Could not save the question");
     } finally {
@@ -113,10 +126,31 @@ export function QuestionFormDialog({ classroomId, open, onOpenChange, editing, o
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="bg-[#0f0f11] border border-white/10 text-white sm:max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-white text-xl font-bold">{editing ? "Edit question" : "Add question"}</DialogTitle>
+          <DialogTitle className="text-white text-xl font-bold">{editing ? `Edit Q${editing.question.number}` : "Add question"}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-5 py-2">
+          {modules.length > 0 && (
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="question-module" className="text-sm font-medium text-gray-300">Module</label>
+                <select id="question-module" value={form.moduleId} onChange={(e) => setForm((f) => ({ ...f, moduleId: e.target.value, topicId: "" }))} className={`${underline} [&>option]:bg-zinc-900`}>
+                  <option value="" disabled>Choose a module</option>
+                  {modules.map((module) => <option key={module.id} value={module.id}>{module.name}</option>)}
+                </select>
+              </div>
+              {topics.length > 0 && (
+                <div>
+                  <label htmlFor="question-topic" className="text-sm font-medium text-gray-300">Topic</label>
+                  <select id="question-topic" value={form.topicId} onChange={(e) => set("topicId", e.target.value)} className={`${underline} [&>option]:bg-zinc-900`}>
+                    <option value="" disabled>Choose a topic</option>
+                    {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex gap-2">
             {(["mcq", "descriptive"] as const).map((type) => (
               <button

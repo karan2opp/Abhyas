@@ -157,6 +157,12 @@ def main():
         default=40,
         help="pages with fewer extracted characters than this are flagged as having no usable text layer",
     )
+    parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=0,
+        help="refuse a longer PDF before reading any page (0 = no limit)",
+    )
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -165,6 +171,10 @@ def main():
         doc = fitz.open(args.input_pdf)
     except Exception as e:
         print(json.dumps({"error": f"failed to open PDF: {e}"}), file=sys.stderr)
+        sys.exit(1)
+
+    if args.max_pages and len(doc) > args.max_pages:
+        print(json.dumps({"error": f"too_many_pages: {len(doc)}"}), file=sys.stderr)
         sys.exit(1)
 
     # PyMuPDF (e.g. find_tables()) occasionally prints advisory notices

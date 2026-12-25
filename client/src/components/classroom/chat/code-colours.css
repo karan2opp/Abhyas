@@ -1,0 +1,11 @@
+/* The study chat's code box: the same grey in the dark and the light theme (html prefix: stronger than light-theme.css). */
+html .chat-code.chat-code.keep-dark.keep-dark.keep-dark { background-color: #454545; color: #f4f4f5; }
+
+.chat-code .hljs-comment, .chat-code .hljs-quote { color: #c4c4c4; }
+.chat-code .hljs-keyword, .chat-code .hljs-selector-tag, .chat-code .hljs-meta, .chat-code .hljs-deletion { color: #ffa3b8; }
+.chat-code .hljs-string, .chat-code .hljs-regexp, .chat-code .hljs-addition, .chat-code .hljs-selector-attr { color: #a8e6a3; }
+.chat-code .hljs-number, .chat-code .hljs-literal, .chat-code .hljs-symbol { color: #ffb68a; }
+.chat-code .hljs-title, .chat-code .hljs-built_in, .chat-code .hljs-variable, .chat-code .hljs-name, .chat-code .hljs-section { color: #cbb8ff; }
+.chat-code .hljs-type, .chat-code .hljs-attr, .chat-code .hljs-attribute, .chat-code .hljs-property, .chat-code .hljs-selector-class, .chat-code .hljs-selector-id { color: #9ad4ff; }
+/* Values inside a template string: back to the normal colour. */
+.chat-code .hljs-subst { color: #f4f4f5; }

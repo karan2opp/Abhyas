@@ -32,8 +32,8 @@ export type TestQuestion = {
 };
 
 // An exam's time runs out at endTime (it is then submitted by itself); null while the clock has not started yet. An
-// assignment is due at dueDate.
-export type TestClock = { kind: "timer"; endTime: number | null } | { kind: "due"; dueDate: string | null };
+// assignment is due at dueDate. A student's own practice test has neither.
+export type TestClock = { kind: "timer"; endTime: number | null } | { kind: "due"; dueDate: string | null } | { kind: "none" };
 
 // An exam's sections as one numbered list of questions, in order: what the student's exam and the teacher's preview both show.
 export const flattenExamSections = (sections: any[] | undefined): TestQuestion[] => {
@@ -551,7 +551,12 @@ export function TestTakingScreen({
           <section>
             <h2 className="text-sm font-semibold text-white uppercase tracking-wider">Instructions</h2>
             <ul className="mt-4 space-y-3 pl-5 list-disc marker:text-orange-500 text-sm text-zinc-300 leading-relaxed">
-              {kind === "exam" ? (
+              {clock.kind === "none" ? (
+                <>
+                  <li>There is no time limit. Your saved answers are kept, so you can leave and come back.</li>
+                  <li>You cannot change your answers after you submit.</li>
+                </>
+              ) : kind === "exam" ? (
                 <>
                   <li>
                     <span className="font-semibold text-white">The timer starts when you press Proceed to Exam.</span> Going back before that
@@ -635,9 +640,10 @@ export function TestTakingScreen({
     <div className="flex flex-col h-full bg-[#050505]">
       {/* Top Header */}
       <header className="relative shrink-0 bg-[#0f0f11] border-b border-white/5 px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-3 shadow-md">
-        {/* On a phone the name would be cut to "Pyth..." beside the timer and buttons, so it is shown in the navigator instead. */}
-        <div className="hidden sm:block min-w-0">
-          <h1 className="text-xl font-bold text-white tracking-tight truncate">{title}</h1>
+        {/* On a phone the name would be cut to "Pyth..." beside the timer and buttons, so it is shown in the navigator instead.
+            Without a timer there is room for it. */}
+        <div className={`min-w-0 ${clock.kind === "none" ? "" : "hidden sm:block"}`}>
+          <h1 className="text-base sm:text-xl font-bold text-white tracking-tight truncate">{title}</h1>
         </div>
 
         {/* Timer or due date: centred on wide screens, between the title and the buttons on phones */}
@@ -651,7 +657,7 @@ export function TestTakingScreen({
                 <ExamTimer endTime={clock.endTime} onTimeUp={handleTimeUp} />
               )}
             </>
-          ) : (
+          ) : clock.kind === "due" && (
             <>
               <span className="text-[10px] font-bold text-gray-500 tracking-widest uppercase mb-1">{isPastDue ? "Closed" : "Due"}</span>
               <span

@@ -11,6 +11,7 @@ const router = Router();
 // student routes
 router.post("/join", authenticate, authorize("student"), joinCodeLimiter, validate(joinExamSchema), controller.joinExam);
 router.post("/start/:examId", authenticate, authorize("student"), controller.startScopedExam);
+router.get("/closed-exam/:examId", authenticate, authorize("student"), controller.getClosedExam);
 router.get("/me", authenticate, authorize("student"), controller.getMySubmissions);
 router.get("/upcoming", authenticate, authorize("student"), controller.getUpcomingExams);
 router.get("/:id/exam", authenticate, authorize("student", "teacher", "manager"), controller.getExamForSubmission);

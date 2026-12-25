@@ -1,91 +1,103 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { HelpCircle, Plus } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, ChevronRight, MessageCircle, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/controls/button";
-import { Card, CardContent } from "@/components/ui/display/card";
-import { Pagination } from "@/components/common/Pagination";
-import { pageCount } from "@/lib/page";
 import { QuestionCard } from "./QuestionCard";
 import { QuestionFormDialog } from "./QuestionFormDialog";
+import { QuestionList } from "./QuestionList";
 import {
-  listClassroomQuestionsService,
+  getQuestionsOverviewService,
   deleteClassroomQuestionService,
   getQuestionSolutionService,
   setQuestionSolvedService,
   type ClassroomQuestion,
-  type QuestionList,
+  type QuestionCounts,
+  type QuestionsOverview,
   type QuestionSolution,
-  type SolvedFilter,
 } from "@/services/classroomQuestions.service";
 
-const PAGE_SIZE = 10;
+// In the address and the API, "none" stands for the questions without a module (or without a topic).
+const NONE = "none";
 
-const FILTERS: { key: SolvedFilter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "solved", label: "Solved" },
-  { key: "unsolved", label: "Unsolved" },
-];
-
-// A classroom's practice questions with today's Problem of the Day on top. The same screen for both sides:
-// teachers and managers (canManage) add, edit and delete; students tick what they've solved and filter by it.
+// A classroom's practice questions: today's Problem of the Day, then the syllabus modules; opening a module shows its
+// questions. A classroom without a syllabus has one plain list instead. The same screen for both sides: teachers and
+// managers (canManage) add, edit and delete; students tick what they've solved and filter by it.
 export function QuestionsView({ classroomId, canManage }: { classroomId: string; canManage: boolean }) {
-  const [list, setList] = useState<QuestionList | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState<SolvedFilter>("all");
-  // Bumped after an add, edit or delete: reloads the page and resets every card's saved answer.
+  const router = useRouter();
+  const pathname = usePathname();
+  // The open module is part of the address, so the phone's back button returns to the modules.
+  const openModuleId = useSearchParams().get("module");
+
+  const [overview, setOverview] = useState<QuestionsOverview | null>(null);
+  const [failed, setFailed] = useState(false);
+  // The chosen topic, kept with its module so another module starts on "All topics".
+  const [chosenTopic, setChosenTopic] = useState({ moduleId: "", topicId: "" });
+  const topicId = chosenTopic.moduleId === openModuleId ? chosenTopic.topicId : "";
+  // The number typed in the search box (digits only), and the same a moment later, once typing stops.
+  const [searchText, setSearchText] = useState("");
+  const [search, setSearch] = useState("");
+  // Ticks changed since the page loaded, so a question shows the same tick everywhere it appears.
+  const [solvedChanges, setSolvedChanges] = useState<Record<string, boolean>>({});
+  // Bumped after an add, edit or delete: reloads the questions and resets every card's saved answer.
   const [reloadKey, setReloadKey] = useState(0);
+  // The reloadKey of the last added question: its list opens at the end, where the new question is.
+  const [addedAt, setAddedAt] = useState(-1);
 
   const [formOpen, setFormOpen] = useState(false);
   // New on every open, so the form starts fresh.
   const [formKey, setFormKey] = useState(0);
   const [editing, setEditing] = useState<{ question: ClassroomQuestion; solution: QuestionSolution } | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await listClassroomQuestionsService(classroomId, page, PAGE_SIZE, filter);
-        setList(res.data);
-      } catch {
-        toast.error("Failed to load questions");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [classroomId, page, filter, reloadKey]);
+  const loadOverview = useCallback(async () => {
+    try {
+      const res = await getQuestionsOverviewService(classroomId);
+      setOverview(res.data);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+      toast.error("Failed to load questions");
+    }
+  }, [classroomId]);
 
-  const changeFilter = (next: SolvedFilter) => {
-    setFilter(next);
-    setPage(1);
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview, reloadKey]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchText), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  // Choosing another module or topic: its list starts at the first page, also right after an add.
+  const chooseTopic = (moduleId: string, id: string) => {
+    setChosenTopic({ moduleId, topicId: id });
+    setAddedAt(-1);
+  };
+
+  const clearSearch = () => {
+    setSearchText("");
+    setSearch("");
   };
 
   // Shows the tick at once and undoes it if saving fails.
-  const applySolved = (id: string, solved: boolean) => {
-    const step = solved ? 1 : -1;
-    setList((l) => l && {
-      ...l,
-      data: l.data.map((q) => (q.id === id ? { ...q, solved } : q)),
-      potd: l.potd?.id === id ? { ...l.potd, solved } : l.potd,
-      counts: { all: l.counts.all, solved: l.counts.solved + step, unsolved: l.counts.unsolved - step },
-    });
-  };
-
   const toggleSolved = async (question: ClassroomQuestion) => {
     const solved = !question.solved;
-    applySolved(question.id, solved);
+    setSolvedChanges((changes) => ({ ...changes, [question.id]: solved }));
     try {
       await setQuestionSolvedService(classroomId, question.id, solved);
+      loadOverview();
     } catch (err: any) {
-      applySolved(question.id, !solved);
+      setSolvedChanges((changes) => ({ ...changes, [question.id]: !solved }));
       toast.error(err.response?.data?.message || "Could not save your tick");
     }
   };
 
-  const openAdd = () => {
-    setEditing(null);
+  const openForm = (value: typeof editing) => {
+    setEditing(value);
     setFormKey((k) => k + 1);
     setFormOpen(true);
   };
@@ -93,100 +105,177 @@ export function QuestionsView({ classroomId, canManage }: { classroomId: string;
   const openEdit = async (question: ClassroomQuestion) => {
     try {
       const res = await getQuestionSolutionService(classroomId, question.id);
-      setEditing({ question, solution: res.data });
-      setFormKey((k) => k + 1);
-      setFormOpen(true);
+      openForm({ question, solution: res.data });
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Could not open the question");
     }
   };
 
+  // A new question is shown where it was put: its module's list, opened at the end.
+  const handleSaved = (question: { moduleId: string | null }, added: boolean) => {
+    if (added) {
+      clearSearch();
+      setChosenTopic({ moduleId: "", topicId: "" });
+      setAddedAt(reloadKey + 1);
+      if (question.moduleId && question.moduleId !== openModuleId) router.push(`${pathname}?module=${question.moduleId}`);
+    }
+    setReloadKey((k) => k + 1);
+  };
+
   const handleDelete = async (question: ClassroomQuestion) => {
-    if (!confirm("Delete this question? Students' solved ticks on it are removed too. This cannot be undone.")) return;
+    if (!confirm(`Delete Q${question.number}? It will disappear for students too, and its number won't be used again.`)) return;
     try {
       await deleteClassroomQuestionService(classroomId, question.id);
       toast.success("Question deleted");
-      // The last question on a later page: go back one page.
-      if (list && list.data.length === 1 && page > 1) setPage(page - 1);
       setReloadKey((k) => k + 1);
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Could not delete the question");
     }
   };
 
-  const cardProps = {
-    classroomId,
-    canManage,
-    onToggleSolved: toggleSolved,
-    onEdit: openEdit,
-    onDelete: handleDelete,
-  };
+  if (!overview) {
+    return <div className="text-gray-400 text-center py-6 sm:py-8 md:py-10">{failed ? "Could not load the questions. Refresh the page to try again." : "Loading..."}</div>;
+  }
 
-  if (loading && !list) return <div className="text-gray-400 text-center py-6 sm:py-8 md:py-10">Loading...</div>;
+  const { modules, potd, withoutModule } = overview;
+  const openModule = modules.find((module) => module.id === openModuleId);
+  const inUnsorted = openModuleId === NONE && modules.length > 0;
+  const inModule = !!openModule || inUnsorted;
+  const topic = openModule?.topics.find((t) => t.id === topicId);
+  const scopeCounts: QuestionCounts = topic ?? (topicId === NONE && openModule ? openModule.withoutTopic : openModule ?? (inUnsorted ? withoutModule : overview));
 
-  const counts = list?.counts ?? { all: 0, solved: 0, unsolved: 0 };
-  const questions = list?.data ?? [];
+  const renderCard = (question: ClassroomQuestion, isPotd = false) => (
+    <QuestionCard
+      key={`${question.id}-${reloadKey}`}
+      classroomId={classroomId}
+      question={{ ...question, solved: solvedChanges[question.id] ?? question.solved }}
+      isPotd={isPotd}
+      canManage={canManage}
+      onToggleSolved={toggleSolved}
+      onEdit={openEdit}
+      onDelete={handleDelete}
+    />
+  );
+
+  const moduleRow = (id: string, name: string, counts: QuestionCounts) => (
+    <li key={id}>
+      <Link href={`${pathname}?module=${id}`} onClick={() => chooseTopic(id, "")} className="flex items-center gap-3 py-4 group">
+        <span className="flex-1 min-w-0">
+          <span className="block font-semibold text-white wrap-break-word group-hover:text-orange-400 transition-colors">{name}</span>
+          <span className="block text-sm text-gray-400 mt-0.5">
+            {counts.total === 1 ? "1 question" : `${counts.total} questions`}
+            {!canManage && counts.total > 0 && `, ${counts.solved} solved`}
+          </span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-zinc-500 group-hover:text-orange-400 transition-colors" />
+      </Link>
+    </li>
+  );
 
   return (
     <div>
+      {inModule && !search && (
+        <Link href={pathname} className="inline-flex items-center gap-1.5 py-1 mb-3 text-sm text-gray-400 hover:text-white">
+          <ArrowLeft className="h-4 w-4" /> All modules
+        </Link>
+      )}
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-white">Questions ({counts.all})</h2>
+        <div className="min-w-0">
+          <h2 className="text-2xl font-bold text-white wrap-break-word">
+            {openModule ? openModule.name : inUnsorted ? "No module yet" : `Questions (${overview.total})`}
+          </h2>
           <p className="text-gray-400 text-base mt-1">
-            {canManage ? "Practice questions for this classroom. A new Problem of the Day is picked every day." : "Practice questions from your teachers. Tap Show solution when you're ready."}
+            {inUnsorted ? (canManage ? "Edit a question to choose its module and topic." : "Questions that aren't in a module yet.")
+              : openModule ? (openModule.total === 1 ? "1 question" : `${openModule.total} questions`)
+              : canManage ? "Practice questions for this classroom. A new Problem of the Day is picked every day." : "Practice questions from your teachers. Tap Show solution when you're ready."}
           </p>
         </div>
-        {canManage && (
-          <Button size="lg" className="bg-orange-600 hover:bg-orange-700 text-white w-full sm:w-auto" onClick={openAdd}>
+        {canManage ? (
+          <Button size="lg" className="bg-orange-600 hover:bg-orange-700 text-white w-full sm:w-auto" onClick={() => openForm(null)}>
             <Plus className="mr-2 h-4 w-4" /> Add question
           </Button>
+        ) : (
+          <Link href={pathname.replace(/\/questions$/, "/chat")} className="inline-flex items-center gap-2 shrink-0 py-1 text-sm font-semibold text-orange-400 hover:text-orange-300">
+            <MessageCircle className="h-4 w-4" /> Ask a doubt or make a practice test
+          </Link>
         )}
       </div>
 
-      {list?.potd && (
-        <div className="mb-6">
-          <QuestionCard key={`potd-${list.potd.id}-${reloadKey}`} question={list.potd} isPotd {...cardProps} />
-        </div>
-      )}
-
-      {!canManage && (
-        <div className="flex items-center gap-2 flex-wrap mb-6">
-          {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              onClick={() => changeFilter(f.key)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 border ${
-                filter === f.key
-                  ? "bg-orange-600 text-white border-orange-500 shadow-md shadow-orange-950/40"
-                  : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white hover:bg-zinc-800"
-              }`}
-            >
-              {f.label} ({counts[f.key]})
+      {overview.total > 0 && (
+        <div className="flex items-center gap-3 mb-6 sm:max-w-xs border-b border-white/20 focus-within:border-orange-500 transition-colors">
+          <Search className="h-4 w-4 shrink-0 text-zinc-500" />
+          <input
+            inputMode="numeric"
+            aria-label="Search by question number"
+            placeholder="Search by number, e.g. 5"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            className="flex-1 min-w-0 py-3 text-base sm:text-sm text-white border-0 rounded-none bg-transparent placeholder:text-zinc-500 focus:outline-none focus:ring-0"
+          />
+          {searchText && (
+            <button onClick={clearSearch} aria-label="Clear search" className="p-2 shrink-0 text-zinc-400 hover:text-white">
+              <X className="h-4 w-4" />
             </button>
-          ))}
+          )}
         </div>
       )}
 
-      {questions.length === 0 ? (
-        <Card className="bg-[#0f0f11] border-white/5 py-6 sm:py-8 md:py-10 text-center">
-          <CardContent>
-            <HelpCircle className="h-8 w-8 text-gray-500 mx-auto mb-3" />
-            <p className="text-gray-400">
-              {filter === "solved" ? "You haven't marked any question as solved yet."
-                : filter === "unsolved" ? "You've solved every question. Well done!"
-                : canManage ? "No questions yet. Add the first one." : "No questions yet."}
-            </p>
-          </CardContent>
-        </Card>
+      {search ? (
+        // A search looks through every question of the classroom, whichever module is open.
+        <QuestionList
+          key={`search-${search}`}
+          classroomId={classroomId}
+          number={Number(search)}
+          reloadKey={reloadKey}
+          emptyText={`There is no Q${search} in this classroom.`}
+          renderQuestion={(question) => renderCard(question)}
+        />
       ) : (
-        <div className={`flex flex-col gap-3 transition-opacity ${loading ? "opacity-60" : ""}`}>
-          {questions.map((question) => (
-            <QuestionCard key={`${question.id}-${reloadKey}`} question={question} {...cardProps} />
-          ))}
-        </div>
-      )}
+        <>
+          {potd && !inModule && <div className="mb-6">{renderCard(potd, true)}</div>}
 
-      <Pagination page={page} totalPages={pageCount(list?.total ?? 0, PAGE_SIZE)} onPageChange={setPage} />
+          {modules.length > 0 && !inModule ? (
+            <ul className="divide-y divide-white/10 border-y border-white/10">
+              {modules.map((module) => moduleRow(module.id, module.name, module))}
+              {withoutModule.total > 0 && moduleRow(NONE, "No module yet", withoutModule)}
+            </ul>
+          ) : (
+            <>
+              {openModule && openModule.topics.length > 0 && (
+                <div className="mb-6 sm:max-w-md">
+                  <label htmlFor="topic-filter" className="text-sm font-medium text-gray-400">Topic</label>
+                  <select
+                    id="topic-filter"
+                    value={topicId}
+                    onChange={(e) => chooseTopic(openModule.id, e.target.value)}
+                    className="w-full py-2.5 text-base sm:text-sm text-white border-0 border-b border-white/20 rounded-none bg-transparent focus:border-orange-500 focus:outline-none [&>option]:bg-zinc-900"
+                  >
+                    <option value="">All topics ({openModule.total})</option>
+                    {openModule.topics.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.total})</option>)}
+                    {openModule.withoutTopic.total > 0 && <option value={NONE}>No topic ({openModule.withoutTopic.total})</option>}
+                  </select>
+                </div>
+              )}
+              {modules.length === 0 && canManage && (
+                <p className="mb-6 text-sm text-gray-400">
+                  <Link href={pathname.replace(/\/questions$/, "/syllabus")} className="font-semibold text-orange-400 hover:text-orange-300">Add a syllabus</Link> to group these questions into modules and topics.
+                </p>
+              )}
+              <QuestionList
+                key={`${openModuleId}-${topicId}-${addedAt}`}
+                classroomId={classroomId}
+                moduleId={openModule ? openModule.id : inUnsorted ? NONE : undefined}
+                topicId={topicId || undefined}
+                counts={canManage ? undefined : scopeCounts}
+                startAtEnd={addedAt === reloadKey}
+                reloadKey={reloadKey}
+                emptyText={canManage ? "No questions here yet. Add the first one." : "No questions here yet."}
+                renderQuestion={(question) => renderCard(question)}
+              />
+            </>
+          )}
+        </>
+      )}
 
       {canManage && (
         <QuestionFormDialog
@@ -195,7 +284,9 @@ export function QuestionsView({ classroomId, canManage }: { classroomId: string;
           open={formOpen}
           onOpenChange={setFormOpen}
           editing={editing}
-          onSaved={() => setReloadKey((k) => k + 1)}
+          modules={modules}
+          startIn={{ moduleId: openModule?.id ?? "", topicId: topic?.id ?? "" }}
+          onSaved={handleSaved}
         />
       )}
     </div>

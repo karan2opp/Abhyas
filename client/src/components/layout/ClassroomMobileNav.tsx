@@ -16,10 +16,13 @@ export function ClassroomMobileNav({
   classroomName,
   backHref,
   items,
+  extra,
 }: {
   classroomName: string;
   backHref: string;
   items: ClassroomNavItem[];
+  // More to show under the sections; it gets a function that closes the sidebar.
+  extra?: (close: () => void) => React.ReactNode;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -80,6 +83,7 @@ export function ClassroomMobileNav({
               </Link>
             );
           })}
+          {extra?.(() => setOpen(false))}
         </nav>
 
         <div className="p-3 border-t border-white/10 shrink-0">

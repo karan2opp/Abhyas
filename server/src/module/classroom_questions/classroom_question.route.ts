@@ -8,6 +8,7 @@ import { saveClassroomQuestionSchema, markSolvedSchema } from "./dto/classroom_q
 // Mounted at /api/classrooms/:id/questions.
 const router = Router({ mergeParams: true });
 
+router.get("/overview", authenticate, authorize("teacher", "manager", "student"), controller.getOverview);
 router.get("/", authenticate, authorize("teacher", "manager", "student"), controller.listQuestions);
 router.post("/", authenticate, authorize("teacher", "manager"), upload.single("image"), validate(saveClassroomQuestionSchema), controller.createQuestion);
 router.patch("/:questionId", authenticate, authorize("teacher", "manager"), upload.single("image"), validate(saveClassroomQuestionSchema), controller.updateQuestion);

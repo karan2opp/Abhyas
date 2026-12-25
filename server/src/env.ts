@@ -25,6 +25,8 @@ const envSchema = z.object({
   AI_RETRY_ATTEMPTS: z.coerce.number().int().min(1).max(8).default(4),
   AI_RETRY_BASE_DELAY_MS: z.coerce.number().int().min(100).default(2000),
   EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
+  // The students' study chat.
+  STUDY_CHAT_MODEL: z.string().default("gpt-5.6-luna"),
   // Speech-to-text for the mic button in the chats.
   TRANSCRIPTION_MODEL: z.string().default("gpt-4o-mini-transcribe"),
 });

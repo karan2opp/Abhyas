@@ -1,6 +1,6 @@
 import db from "../db/index.js";
 import { exams, users, sections, classrooms, classroomTeachers, groups, assignments } from "../db/schema.js";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 
 export type Requester = { id: string; role: string; organisationId: string | null };
 
@@ -119,14 +119,14 @@ class ManagerPermissions {
         return classroom.organisationId === managerOrganisationId;
     }
 
-    // A manager can manage an exam if it's scoped to a classroom in their own organisation.
+    // A manager can manage an exam if it's scoped to a classroom in their own organisation. A student's practice test is private.
     static async canManageExam(managerOrganisationId: string | null, examId: string): Promise<boolean> {
         if (!managerOrganisationId) return false;
 
         const [row] = await db.select({ id: exams.id })
             .from(exams)
             .innerJoin(classrooms, eq(exams.classroomId, classrooms.id))
-            .where(and(eq(exams.id, examId), eq(classrooms.organisationId, managerOrganisationId)));
+            .where(and(eq(exams.id, examId), eq(classrooms.organisationId, managerOrganisationId), isNull(exams.practiceStudentId)));
 
         return !!row;
     }

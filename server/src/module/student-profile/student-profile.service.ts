@@ -1,4 +1,4 @@
-import { eq, and, desc, inArray, sql, count } from "drizzle-orm";
+import { eq, and, desc, inArray, isNull, sql, count } from "drizzle-orm";
 import db from "../../common/db/index.js";
 import {
     users,
@@ -85,7 +85,7 @@ export const getStudentProfile = async (studentId: string, requester: Requester)
         },
     }).from(submissions)
         .innerJoin(exams, eq(submissions.examId, exams.id))
-        .where(and(eq(submissions.userId, studentId)))
+        .where(and(eq(submissions.userId, studentId), isNull(exams.practiceStudentId)))
         .orderBy(desc(submissions.submittedAt));
 
     const examsTaken = examSubmissions.filter(s => s.submission.status !== "inprogress").length;

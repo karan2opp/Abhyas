@@ -6,16 +6,21 @@ import Link from "next/link";
 import { ThemeSwitch } from "@/components/layout/ThemeSwitch";
 import { SignOutButton } from "@/components/layout/SignOutButton";
 import { ClassroomMobileNav } from "@/components/layout/ClassroomMobileNav";
-import { ArrowLeft, ClipboardList, FileText, HelpCircle, Users, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ClipboardList, FileText, NotebookPen, HelpCircle, ListTree, MessageCircle, Users, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { getClassroomService } from "../../../teacher/classrooms/classroom.service";
 import { ClassroomContext, type Classroom } from "./ClassroomContext";
 import { useAuthStore } from "@/store/authStore";
+import { StudyChatsProvider } from "@/components/classroom/chat/StudyChatsContext";
+import { ChatList } from "@/components/classroom/chat/ChatList";
 
 const navItems = [
   { href: "assignments", label: "Assignments", icon: ClipboardList },
   { href: "exams", label: "Exams", icon: FileText },
+  { href: "syllabus", label: "Syllabus", icon: ListTree },
   { href: "questions", label: "Questions", icon: HelpCircle },
+  { href: "chat", label: "Study chat", icon: MessageCircle },
+  { href: "tests", label: "Practice tests", icon: NotebookPen },
   { href: "groups", label: "Groups", icon: Users },
 ];
 
@@ -48,17 +53,21 @@ export default function StudentClassroomLayout({ children }: { children: React.R
     })();
   }, [classroomId]);
 
+  const inStudyChat = pathname === `/student/classrooms/${classroomId}/chat`;
+
   if (loading) return <div className="p-4 sm:p-6 md:p-10 text-white text-center">Loading classroom...</div>;
   if (!classroom) return <div className="p-4 sm:p-6 md:p-10 text-white text-center">Classroom not found</div>;
 
   return (
     <ClassroomContext.Provider value={{ classroom, reloadClassroom }}>
+      <StudyChatsProvider classroomId={classroomId} active={inStudyChat}>
       <div className="flex flex-col md:flex-row h-full overflow-hidden">
         {/* ── On phones the sidebar is a menu button that opens the same sections as a sidebar. ── */}
         <ClassroomMobileNav
           classroomName={classroom.name}
           backHref="/student/classrooms"
           items={navItems.map((item) => ({ ...item, href: `/student/classrooms/${classroomId}/${item.href}` }))}
+          extra={(close) => inStudyChat && <ChatList onChosen={close} />}
         />
 
         {/* ── Secondary Sidebar ─────────────────────────────────────── */}
@@ -116,6 +125,7 @@ export default function StudentClassroomLayout({ children }: { children: React.R
                 </Link>
               );
             })}
+            {inStudyChat && <ChatList collapsed={isCollapsed} />}
           </nav>
 
           {/* User Profile Footer Section */}
@@ -145,6 +155,7 @@ export default function StudentClassroomLayout({ children }: { children: React.R
           {children}
         </main>
       </div>
+      </StudyChatsProvider>
     </ClassroomContext.Provider>
   );
 }

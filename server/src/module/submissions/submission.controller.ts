@@ -19,6 +19,11 @@ export const startScopedExam = async (req: Request, res: Response) => {
     return ApiResponse.ok(res, "Exam started successfully", result);
 };
 
+export const getClosedExam = async (req: Request, res: Response) => {
+    const exam = await submissionsService.getClosedExam(req.params.examId as string, req.user!.id);
+    return ApiResponse.ok(res, "Exam questions", exam);
+};
+
 export const beginSubmission = async (req: Request, res: Response) => {
     const result = await submissionsService.beginSubmission(req.params.id as string, req.user!.id);
     return ApiResponse.ok(res, "Exam clock started", result);

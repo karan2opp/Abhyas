@@ -203,7 +203,7 @@ export default function StudentDashboard() {
                     <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-4 sm:gap-6">
                       <div className="w-[70px] flex justify-center shrink-0">
                         <div className="px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-full text-amber-300 text-xs font-semibold whitespace-nowrap">
-                          Exam
+                          {exam.practiceStudentId ? "Practice" : "Exam"}
                         </div>
                       </div>
                       

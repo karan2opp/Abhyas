@@ -28,6 +28,7 @@ const getOrganisationIdForSubmission = async (submissionId: string): Promise<str
 // ── Whether a teacher (co-teacher of the exam's classroom, or its creator) or a
 // manager (whose org owns the exam's classroom) has staff-level access to an exam ─
 const hasStaffAccessToExam = async (requester: Requester, exam: typeof exams.$inferSelect): Promise<boolean> => {
+    if (exam.practiceStudentId) return false; // a student's own practice test
     if (requester.role === "manager") {
         if (!requester.organisationId || !exam.classroomId) return false;
         const [classroom] = await db.select().from(classrooms).where(eq(classrooms.id, exam.classroomId));
@@ -87,11 +88,17 @@ const saveExamAnswer = async (answer: TextAnswer, result: EvaluationOutcome) => 
 const NOT_GRADED_NOTE = "This answer was not graded by AI because your organisation's plan has no AI grading left. Your teacher will grade it.";
 // Same, when grading kept failing for another reason.
 const NOT_GRADED_FAILED_NOTE = "This answer could not be graded automatically. Your teacher will grade it.";
+// Teachers can't see a student's practice test, so its answers are left for the student to compare.
+const PRACTICE_NOT_GRADED_NOTE = "This answer could not be checked automatically. Compare it with the solution below.";
 
 // When the teacher has turned AI evaluation off for the exam.
 const TEACHER_GRADES_NOTE = "Your teacher will grade this answer.";
 
-const leaveForTeacher = async (textAnswers: TextAnswer[], note: string) => {
+const leaveForTeacher = async (submissionId: string, textAnswers: TextAnswer[], note: string) => {
+    if (textAnswers.length === 0) return;
+    const [exam] = await db.select({ practiceStudentId: exams.practiceStudentId }).from(submissions)
+        .innerJoin(exams, eq(submissions.examId, exams.id)).where(eq(submissions.id, submissionId));
+    if (exam?.practiceStudentId) note = PRACTICE_NOT_GRADED_NOTE;
     for (const answer of textAnswers) {
         await db.update(answers).set({ feedback: note, updatedAt: new Date() }).where(eq(answers.id, answer.answerId));
     }
@@ -109,7 +116,7 @@ const gradeWithinQuota = async (submissionId: string, textAnswers: TextAnswer[],
 
     const organisationId = await getOrganisationIdForSubmission(submissionId);
     const summary = await gradeAnswers(written, mode, saveExamAnswer, organisationId ? organisationGradeGate(organisationId) : undefined);
-    await leaveForTeacher(summary.outOfQuota, NOT_GRADED_NOTE);
+    await leaveForTeacher(submissionId, summary.outOfQuota, NOT_GRADED_NOTE);
     throwFirstFailure(summary);
 };
 
@@ -153,7 +160,7 @@ const aiEvaluationIsOn = async (examId: string): Promise<boolean> => {
 const leaveWrittenAnswersForTeacher = async (submissionId: string) => {
     const pending = await buildTextAnswersForEvaluation(submissionId, { skipAiGraded: true });
     await gradeAnswers(pending.filter((a) => isBlankAnswer(a.studentAnswer)), "marks_and_feedback", saveExamAnswer);
-    await leaveForTeacher(pending.filter((a) => !isBlankAnswer(a.studentAnswer)), TEACHER_GRADES_NOTE);
+    await leaveForTeacher(submissionId, pending.filter((a) => !isBlankAnswer(a.studentAnswer)), TEACHER_GRADES_NOTE);
 };
 
 // Whether the exam's grading guides (rubrics) are still being written. Answers are not graded until they are ready.
@@ -209,7 +216,7 @@ export const evaluateDescriptiveAnswers = async (submissionId: string, mode?: st
 // left waiting on "evaluating" for a result that is not coming.
 export const finalizeFailedEvaluation = async (submissionId: string): Promise<void> => {
     const pending = await buildTextAnswersForEvaluation(submissionId, { skipAiGraded: true });
-    await leaveForTeacher(pending, NOT_GRADED_FAILED_NOTE);
+    await leaveForTeacher(submissionId, pending, NOT_GRADED_FAILED_NOTE);
     await finishSubmission(submissionId);
 };
 
@@ -218,6 +225,24 @@ export const finalizeFailedEvaluation = async (submissionId: string): Promise<vo
 const attemptDeadline = (submission: { startedAt: Date | null }, exam: { duration: number | null }): Date | null => {
     if (!submission.startedAt || !exam.duration) return null;
     return new Date(submission.startedAt.getTime() + exam.duration * 60000);
+};
+
+// The teacher's exam this student is taking right now (its clock is running), if any. Practice tests don't count.
+export const getRunningExam = async (studentId: string): Promise<{ title: string } | null> => {
+    const rows = await db.select({ startedAt: submissions.startedAt, duration: exams.duration, title: exams.title }).from(submissions)
+        .innerJoin(exams, eq(submissions.examId, exams.id))
+        .where(and(
+            eq(submissions.userId, studentId),
+            eq(submissions.status, "inprogress"),
+            isNotNull(submissions.startedAt),
+            isNull(submissions.deletedAt),
+            isNull(exams.practiceStudentId),
+        ));
+    const running = rows.find((row) => {
+        const deadline = attemptDeadline(row, row);
+        return !deadline || deadline > new Date();
+    });
+    return running ? { title: running.title } : null;
 };
 
 // ── Shared: start (or resume) a submission for a resolved exam ─────────────────
@@ -259,16 +284,17 @@ const joinExam = async (joinCode: string, studentId: string) => {
     // Students often paste the code with spaces around it.
     joinCode = String(joinCode ?? "").trim();
     // find exam by join code
-    const [exam] = await db.select().from(exams).where(eq(exams.joinCode, joinCode));
+    const [exam] = await db.select().from(exams).where(and(eq(exams.joinCode, joinCode), isNull(exams.practiceStudentId)));
     if (!exam) throw ApiError.notFound("Invalid join code");
 
     return startSubmissionForExam(exam, studentId);
 };
 
 // ── Start Exam (classroom/group-scoped, no code needed) ───────────────────────
-const startScopedExam = async (examId: string, studentId: string) => {
+// An exam of a classroom or group this student belongs to. Refused for anyone else.
+const getMembersExam = async (examId: string, studentId: string) => {
     const [exam] = await db.select().from(exams).where(eq(exams.id, examId));
-    if (!exam) throw ApiError.notFound("Exam not found");
+    if (!exam || exam.practiceStudentId) throw ApiError.notFound("Exam not found");
     if (!exam.classroomId) throw ApiError.badRequest("This exam is not scoped to a classroom");
 
     const [classroomMembership] = await db.select().from(classroomStudents).where(
@@ -287,7 +313,22 @@ const startScopedExam = async (examId: string, studentId: string) => {
         if (!groupMembership) throw ApiError.forbidden("You are not a member of this exam's group");
     }
 
-    return startSubmissionForExam(exam, studentId);
+    return exam;
+};
+
+const startScopedExam = async (examId: string, studentId: string) =>
+    startSubmissionForExam(await getMembersExam(examId, studentId), studentId);
+
+// ── Questions of an exam that is over ─────────────────────────────────────────
+// For a student who didn't take it: only the questions, without the answers, and nothing is started.
+const getClosedExam = async (examId: string, studentId: string) => {
+    const exam = await getMembersExam(examId, studentId);
+    const now = new Date();
+    if (exam.status !== "PUBLISHED" || (exam.publishTime && now < exam.publishTime)) throw ApiError.notFound("Exam not found");
+    if (!exam.endTime || now <= exam.endTime) throw ApiError.forbidden("The questions can be seen after the exam has ended.");
+
+    const { id, title, groupId, startTime, endTime, totalMarks } = exam;
+    return { id, title, groupId, startTime, endTime, totalMarks, sections: await loadPaper(id, true) };
 };
 
 // ── Begin: the student pressed "Proceed to Exam", so the clock starts now ──────
@@ -649,30 +690,11 @@ const getMySubmissions = async (studentId: string, mode: string = "simple", sear
     };
 };
 
-// ── Get Exam For Submission ────────────────────────────────────────────────────
-const getExamForSubmission = async (submissionId: string, requester: Requester) => {
-    let [result] = await db.select({
-        submission: submissions,
-        exam: exams
-    }).from(submissions)
-    .innerJoin(exams, eq(submissions.examId, exams.id))
-    .where(and(eq(submissions.id, submissionId), isNull(submissions.deletedAt)));
-    if (!result) throw ApiError.notFound("Submission not found");
-    const { submission, exam } = result;
+// An exam's sections with their questions and options. `hideAnswerKey` leaves out everything that gives an answer away.
+const loadPaper = async (examId: string, hideAnswerKey: boolean) => {
+    const examSections = await db.select().from(sections).where(eq(sections.examId, examId));
 
-    const isOwner = submission.userId === requester.id;
-    if (!isOwner && !(await hasStaffAccessToExam(requester, exam))) {
-        throw ApiError.notFound("Submission not found");
-    }
-
-    const examSections = await db.select().from(sections).where(eq(sections.examId, exam.id));
-
-    // Hide the answer key only from the student actually sitting the exam.
-    // Staff (checked above) always see the full question, and the student
-    // themselves sees it once they've submitted and are reviewing results.
-    const hideAnswerKey = isOwner && submission.status === "inprogress";
-
-    const sectionsWithQuestions = await Promise.all(examSections.map(async (section) => {
+    return Promise.all(examSections.map(async (section) => {
         const sectionQuestions = await db.select().from(questions).where(eq(questions.sectionId, section.id)).orderBy(questions.position);
 
         const questionsWithOptions = await Promise.all(sectionQuestions.map(async (question) => {
@@ -699,8 +721,30 @@ const getExamForSubmission = async (submissionId: string, requester: Requester) 
 
         return { ...section, questions: questionsWithOptions };
     }));
+};
 
-    return { ...exam, sections: sectionsWithQuestions };
+// ── Get Exam For Submission ────────────────────────────────────────────────────
+const getExamForSubmission = async (submissionId: string, requester: Requester) => {
+    let [result] = await db.select({
+        submission: submissions,
+        exam: exams
+    }).from(submissions)
+    .innerJoin(exams, eq(submissions.examId, exams.id))
+    .where(and(eq(submissions.id, submissionId), isNull(submissions.deletedAt)));
+    if (!result) throw ApiError.notFound("Submission not found");
+    const { submission, exam } = result;
+
+    const isOwner = submission.userId === requester.id;
+    if (!isOwner && !(await hasStaffAccessToExam(requester, exam))) {
+        throw ApiError.notFound("Submission not found");
+    }
+
+    // Hide the answer key only from the student actually sitting the exam.
+    // Staff (checked above) always see the full question, and the student
+    // themselves sees it once they've submitted and are reviewing results.
+    const hideAnswerKey = isOwner && submission.status === "inprogress";
+
+    return { ...exam, sections: await loadPaper(exam.id, hideAnswerKey) };
 };
 const verifyJoinCode = async (joinCode: string, studentId: string) => {
     joinCode = String(joinCode ?? "").trim();
@@ -711,7 +755,7 @@ const verifyJoinCode = async (joinCode: string, studentId: string) => {
         endTime: exams.endTime,
         duration: exams.duration,
         publishTime: exams.publishTime,
-    }).from(exams).where(eq(exams.joinCode, joinCode));
+    }).from(exams).where(and(eq(exams.joinCode, joinCode), isNull(exams.practiceStudentId)));
 
     if (!exam) throw ApiError.notFound("Invalid join code");
 
@@ -830,4 +874,4 @@ const getExamLeaderboard = async (examId: string, requester: Requester, paging: 
     };
 };
 
-export { joinExam, startScopedExam, beginSubmission, submitExam, gradeExamSubmission, evaluateSubmissionWithAI, getSubmissionById, getSubmissionsByExam, deleteSubmission, getMySubmissions, getUpcomingExams, getExamForSubmission, verifyJoinCode, getExamLeaderboard };
+export { joinExam, startScopedExam, getClosedExam, beginSubmission, submitExam, gradeExamSubmission, evaluateSubmissionWithAI, getSubmissionById, getSubmissionsByExam, deleteSubmission, getMySubmissions, getUpcomingExams, getExamForSubmission, verifyJoinCode, getExamLeaderboard };

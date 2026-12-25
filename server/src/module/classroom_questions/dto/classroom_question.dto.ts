@@ -18,7 +18,12 @@ const parseJson = (val: unknown) => {
     try { return JSON.parse(val); } catch { return val; }
 };
 
+const optionalId = z.preprocess((val) => (val === "" ? undefined : val), z.string().optional());
+
 export const saveClassroomQuestionSchema = z.object({
+    // Needed when the classroom has a syllabus (checked in the service, which knows its modules).
+    moduleId: optionalId,
+    topicId: optionalId,
     type: z.enum(["mcq", "descriptive"], { message: "Question type must be mcq or descriptive" }),
     questionText: z.string().trim().max(10000, "Question is too long").default(""),
     options: z.preprocess(parseJson, z.array(z.string().trim().min(1, "Options cannot be empty")).max(6, "At most 6 options")).default([]),

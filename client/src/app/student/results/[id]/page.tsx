@@ -12,7 +12,7 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import { normalizeCodeBlocks } from "@/lib/markdown";
 import { MATH_REMARK_PLUGINS, MATH_REHYPE_PLUGINS } from "@/lib/markdownMath";
-import { ContentBlocksView, OptionValue, MarkdownCode } from "@/components/exam/QuestionContentBlocks";
+import { ContentBlocksView, OptionValue, MarkdownCode, QuestionText } from "@/components/exam/QuestionContentBlocks";
 import { ResultNavigator, OpenQuestionsButton } from "@/components/exam/ResultNavigator";
 import { formatMarks } from "@/lib/formatMarks";
 
@@ -86,6 +86,8 @@ export default function ResultsPage() {
   if (loading) return <div className="p-4 sm:p-6 md:p-10 text-white text-center">Loading results...</div>;
   if (!submission || !exam) return <div className="p-4 sm:p-6 md:p-10 text-white text-center">Result not found.</div>;
 
+  // A practice test the student made in the study chat: nobody else takes it, and its solutions are shown.
+  const isPractice = !!exam.practiceStudentId;
   const score = submission.score ?? 0;
   const totalMarks = exam.totalMarks ?? 0;
   const percentage = totalMarks > 0 ? Math.round((score / totalMarks) * 100) : 0;
@@ -286,7 +288,7 @@ export default function ResultsPage() {
         {/* TOP BAR */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 pb-3 border-b border-white/5 shrink-0">
           <div className="flex min-w-0 items-center gap-3">
-            <Link href="/student" className="inline-flex items-center text-gray-400 hover:text-white transition-colors text-xs font-semibold">
+            <Link href={isPractice ? `/student/classrooms/${exam.classroomId}/tests` : "/student"} className="inline-flex items-center text-gray-400 hover:text-white transition-colors text-xs font-semibold">
               <ArrowLeft className="h-4 w-4 mr-1.5" />
               Back
             </Link>
@@ -296,14 +298,16 @@ export default function ResultsPage() {
 
           {/* Phones: a tidy two-by-two grid, every item the same height (Leaderboard | Marks, then Status | Questions). From sm up, one row. */}
           <div className="grid grid-cols-2 gap-2 w-full min-w-0 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-3">
-            <Link href={`/student/exams/${exam?.id}/leaderboard`} className="block sm:inline-block">
-              <Button
-                size="sm"
-                className="w-full sm:w-auto justify-center bg-yellow-600/90 hover:bg-yellow-600 text-white font-bold text-xs h-8 px-3 rounded-xl shadow-md"
-              >
-                <Trophy className="mr-1.5 h-3.5 w-3.5" /> Leaderboard
-              </Button>
-            </Link>
+            {!isPractice && (
+              <Link href={`/student/exams/${exam?.id}/leaderboard`} className="block sm:inline-block">
+                <Button
+                  size="sm"
+                  className="w-full sm:w-auto justify-center bg-yellow-600/90 hover:bg-yellow-600 text-white font-bold text-xs h-8 px-3 rounded-xl shadow-md"
+                >
+                  <Trophy className="mr-1.5 h-3.5 w-3.5" /> Leaderboard
+                </Button>
+              </Link>
+            )}
             <div className={`flex h-8 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap px-2.5 sm:px-3 sm:h-auto sm:py-1.5 rounded-xl border ${borderClass} ${bgClass} text-xs font-bold`}>
               <span className="text-gray-400 font-normal"><span className="hidden sm:inline">Your </span>Marks:</span>
               <span className={colorClass}>{formatMarks(score)} / {totalMarks} ({percentage}%)</span>
@@ -377,6 +381,9 @@ export default function ResultsPage() {
                           {normalizeCodeBlocks(`**Q${questionIndex + 1}.** ${selectedQuestion.description}`)}
                         </ReactMarkdown>
                         <ContentBlocksView blocks={selectedQuestion.contentBlocks} size="compact" />
+                        {selectedQuestion.images?.[0]?.url && (
+                          <img src={selectedQuestion.images[0].url} alt="Question figure" className="mt-3 max-h-64 max-w-full object-contain rounded-lg border border-white/10" />
+                        )}
                       </div>
                     </div>
 
@@ -443,6 +450,11 @@ export default function ResultsPage() {
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+                  {isPractice && selectedQuestion.modelAnswer && (
+                    <div className="pt-3 border-t border-white/10">
+                      <QuestionText label="Solution:" description={selectedQuestion.modelAnswer} className="text-gray-200 text-sm leading-relaxed" />
                     </div>
                   )}
                 </CardContent>

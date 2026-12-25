@@ -320,15 +320,31 @@ const startScopedExam = async (examId: string, studentId: string) =>
     startSubmissionForExam(await getMembersExam(examId, studentId), studentId);
 
 // ── Questions of an exam that is over ─────────────────────────────────────────
-// For a student who didn't take it: only the questions, without the answers, and nothing is started.
+// For a student who didn't take it: the questions and the correct options of MCQs, but no model answers or marking guides.
+// Nothing is started.
 const getClosedExam = async (examId: string, studentId: string) => {
     const exam = await getMembersExam(examId, studentId);
     const now = new Date();
     if (exam.status !== "PUBLISHED" || (exam.publishTime && now < exam.publishTime)) throw ApiError.notFound("Exam not found");
     if (!exam.endTime || now <= exam.endTime) throw ApiError.forbidden("The questions can be seen after the exam has ended.");
 
+    // Someone who began before the end can still be writing, and would see the answers here.
+    const [running] = await db.select({ id: submissions.id }).from(submissions).where(and(
+        eq(submissions.examId, exam.id),
+        eq(submissions.userId, studentId),
+        eq(submissions.status, "inprogress"),
+        isNotNull(submissions.startedAt),
+        isNull(submissions.deletedAt),
+    ));
+    if (running) throw ApiError.forbidden("You are still taking this exam. Submit it to see the answers.");
+
     const { id, title, groupId, startTime, endTime, totalMarks } = exam;
-    return { id, title, groupId, startTime, endTime, totalMarks, sections: await loadPaper(id, true) };
+    const paper = await loadPaper(id, true);
+    const correct = await db.select({ id: options.id }).from(options)
+        .innerJoin(questions, eq(options.questionId, questions.id))
+        .innerJoin(sections, eq(questions.sectionId, sections.id))
+        .where(and(eq(sections.examId, id), eq(options.isCorrect, true)));
+    return { id, title, groupId, startTime, endTime, totalMarks, sections: paper, correctOptionIds: correct.map((option) => option.id) };
 };
 
 // ── Begin: the student pressed "Proceed to Exam", so the clock starts now ──────

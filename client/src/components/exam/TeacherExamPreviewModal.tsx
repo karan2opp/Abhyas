@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { AlertCircle, Eye } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/controls/button";
 import { Card } from "@/components/ui/display/card";
 import { getExamByIdService, getSectionsWithDetailsService } from "@/app/teacher/exams/exam.service";
+import { ExamPreviewFrame } from "@/components/exam/ExamPreviewFrame";
 import { TestTakingScreen, flattenExamSections } from "@/components/exam/TestTakingScreen";
 
 const DEFAULT_DURATION_MINUTES = 60;
@@ -75,38 +76,23 @@ export function TeacherExamPreviewModal({
   }
 
   return (
-    // h-dvh follows the part of the screen that is actually visible, so a phone's browser bar never covers the bottom buttons.
-    <div className="fixed inset-x-0 top-0 z-50 h-dvh bg-[#050505] text-white flex flex-col overflow-hidden animate-in fade-in duration-200">
-      <div className="shrink-0 bg-amber-500/10 border-b border-amber-500/20 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs text-amber-300">
-        <div className="flex items-center gap-2 font-semibold min-w-0">
-          <Eye className="h-4 w-4 text-amber-400 shrink-0" />
-          <span className="sm:hidden">STUDENT VIEW PREVIEW</span>
-          <span className="hidden sm:inline">STUDENT VIEW PREVIEW — Interactive preview mode for teachers. No submissions will be saved.</span>
-        </div>
-        <button onClick={onClose} className="shrink-0 hover:text-white font-bold uppercase tracking-wider text-[11px] bg-amber-500/20 hover:bg-amber-500/30 px-3 py-1 rounded border border-amber-500/30 transition-colors">
-          <span className="sm:hidden">EXIT ✕</span>
-          <span className="hidden sm:inline">EXIT PREVIEW ✕</span>
-        </button>
-      </div>
-
-      <div className="flex-1 min-h-0 flex flex-col">
-        <TestTakingScreen
-          preview
-          skipInstructions
-          kind="exam"
-          title={exam?.title || "Exam Preview"}
-          storageId={`preview:${examId}`}
-          questions={questions}
-          sectionTitles={sections.map((section: any) => section.title)}
-          initialAnswers={NO_ANSWERS}
-          initialTextAnswers={NO_ANSWERS}
-          clock={{ kind: "timer", endTime }}
-          instructionStats={[]}
-          saveAnswer={doNothing}
-          submit={doNothing}
-          onSubmitted={onClose}
-        />
-      </div>
-    </div>
+    <ExamPreviewFrame title="Student view preview" note="Interactive preview mode for teachers. No submissions will be saved." onExit={onClose}>
+      <TestTakingScreen
+        preview
+        skipInstructions
+        kind="exam"
+        title={exam?.title || "Exam Preview"}
+        storageId={`preview:${examId}`}
+        questions={questions}
+        sectionTitles={sections.map((section: any) => section.title)}
+        initialAnswers={NO_ANSWERS}
+        initialTextAnswers={NO_ANSWERS}
+        clock={{ kind: "timer", endTime }}
+        instructionStats={[]}
+        saveAnswer={doNothing}
+        submit={doNothing}
+        onSubmitted={onClose}
+      />
+    </ExamPreviewFrame>
   );
 }

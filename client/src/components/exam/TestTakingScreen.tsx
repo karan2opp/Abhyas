@@ -32,8 +32,8 @@ export type TestQuestion = {
 };
 
 // An exam's time runs out at endTime (it is then submitted by itself); null while the clock has not started yet. An
-// assignment is due at dueDate. A student's own practice test has neither.
-export type TestClock = { kind: "timer"; endTime: number | null } | { kind: "due"; dueDate: string | null } | { kind: "none" };
+// assignment is due at dueDate. A student's own practice test has neither. An exam that is over (closed) can only be read.
+export type TestClock = { kind: "timer"; endTime: number | null } | { kind: "due"; dueDate: string | null } | { kind: "none" } | { kind: "closed"; endedAt: string };
 
 // An exam's sections as one numbered list of questions, in order: what the student's exam and the teacher's preview both show.
 export const flattenExamSections = (sections: any[] | undefined): TestQuestion[] => {
@@ -132,6 +132,7 @@ export function TestTakingScreen({
   onProceed,
   onBack,
   preview = false,
+  correctOptionIds,
   saveAnswer,
   submit,
   onSubmitted,
@@ -157,9 +158,11 @@ export function TestTakingScreen({
   onProceed?: () => Promise<void>;
   // Shows a Back link on the instructions screen.
   onBack?: () => void;
-  // A teacher trying the screen out: nothing is kept on this device, nothing is synced, the clock does not submit, and
+  // The screen without an attempt behind it, for a teacher trying it out or an exam that is over: nothing is kept on this device, nothing is synced, the clock does not submit, and
   // Submit stays off. Everything else is the screen a student sees.
   preview?: boolean;
+  // Marks these options as the correct ones. Only for an exam that is over.
+  correctOptionIds?: string[];
   saveAnswer: (questionId: string, answer: { options?: string[]; textAnswer?: string }) => Promise<void>;
   submit: () => Promise<void>;
   onSubmitted: () => void;
@@ -213,6 +216,8 @@ export function TestTakingScreen({
   }, [clock]);
   const dueAt = clock.kind === "due" && clock.dueDate ? new Date(clock.dueDate).getTime() : null;
   const isPastDue = dueAt !== null && now > dueAt;
+  // Nothing can be answered any more: the questions are only to read.
+  const isLocked = isPastDue || clock.kind === "closed";
   const dueSoon = dueAt !== null && !isPastDue && dueAt - now < DAY_MS;
 
   // Refs for offline persistence & sync (avoid stale closures)
@@ -657,6 +662,11 @@ export function TestTakingScreen({
                 <ExamTimer endTime={clock.endTime} onTimeUp={handleTimeUp} />
               )}
             </>
+          ) : clock.kind === "closed" ? (
+            <>
+              <span className="text-[10px] font-bold text-gray-500 tracking-widest uppercase mb-1">Closed</span>
+              <span className="text-sm sm:text-base font-bold text-gray-200">{formatDateTime(clock.endedAt)}</span>
+            </>
           ) : clock.kind === "due" && (
             <>
               <span className="text-[10px] font-bold text-gray-500 tracking-widest uppercase mb-1">{isPastDue ? "Closed" : "Due"}</span>
@@ -688,8 +698,8 @@ export function TestTakingScreen({
           </Button>
           <Button
             onClick={handleSubmitClick}
-            disabled={isSubmitting || isPastDue || preview}
-            title={preview ? "Submit is turned off in the preview" : undefined}
+            disabled={isSubmitting || isLocked || preview}
+            title={clock.kind === "closed" ? "This exam is over" : preview ? "Submit is turned off in the preview" : undefined}
             className="bg-orange-600 hover:bg-orange-700 text-white font-semibold transition-all shadow-lg shadow-orange-950/40 text-xs sm:text-sm px-3 sm:px-4"
           >
             {isSubmitting ? (
@@ -773,8 +783,8 @@ export function TestTakingScreen({
                 <textarea
                   value={textAnswer}
                   onChange={(e) => handleTextAnswerChange(currentQuestion.id, e.target.value)}
-                  disabled={isPastDue}
-                  placeholder="Type your descriptive answer here..."
+                  disabled={isLocked}
+                  placeholder={isLocked ? "The time to answer is over." : "Type your descriptive answer here..."}
                   className="w-full min-h-[240px] sm:min-h-[400px] bg-[#14151f] text-white border border-white/15 rounded-2xl p-6 focus:outline-none focus:border-white/30 transition-all resize-y shadow-inner text-base font-mono leading-relaxed placeholder:text-zinc-500 disabled:opacity-60"
                 />
               </div>
@@ -782,6 +792,7 @@ export function TestTakingScreen({
               <div className="space-y-4">
                 {currentQuestion.options?.map((opt, idx) => {
                   const isSelected = selectedOptions.includes(opt.id);
+                  const isCorrect = !!correctOptionIds?.includes(opt.id);
                   // Map index 0->A, 1->B, etc.
                   const letter = String.fromCharCode(65 + idx);
                   return (
@@ -789,8 +800,8 @@ export function TestTakingScreen({
                       key={opt.id}
                       className={`
                         relative flex items-center p-4 rounded-xl border-2 transition-all duration-200 group
-                        ${isPastDue ? "cursor-default" : "cursor-pointer"}
-                        ${isSelected ? "bg-amber-500/10 border-amber-500/50 text-white" : "bg-transparent border-white/10 text-gray-300 hover:border-white/30 hover:bg-white/5"}
+                        ${isLocked ? "cursor-default" : "cursor-pointer"}
+                        ${isCorrect ? "bg-emerald-500/10 border-emerald-500/50 text-white" : isSelected ? "bg-amber-500/10 border-amber-500/50 text-white" : `bg-transparent border-white/10 text-gray-300 ${isLocked ? "" : "hover:border-white/30 hover:bg-white/5"}`}
                       `}
                     >
                       <input
@@ -798,7 +809,7 @@ export function TestTakingScreen({
                         name={`question-${currentQuestion.id}`}
                         className="sr-only"
                         checked={isSelected}
-                        disabled={isPastDue}
+                        disabled={isLocked}
                         onChange={() => handleOptionChange(currentQuestion.id, opt.id)}
                       />
 
@@ -806,7 +817,7 @@ export function TestTakingScreen({
                       <div
                         className={`
                           flex items-center justify-center w-8 h-8 rounded-md border mr-4 shrink-0 transition-colors font-bold text-sm
-                          ${isSelected ? "border-amber-500 bg-amber-600 text-white" : "border-zinc-700 text-white/80 group-hover:border-white/40"}
+                          ${isCorrect ? "border-emerald-500 bg-emerald-600 text-white" : isSelected ? "border-amber-500 bg-amber-600 text-white" : `border-zinc-700 text-white/80 ${isLocked ? "" : "group-hover:border-white/40"}`}
                         `}
                       >
                         {letter}
@@ -815,6 +826,12 @@ export function TestTakingScreen({
                       <span className="text-[15px] leading-relaxed flex-1">
                         <OptionValue value={opt.value} isCode={opt.isCode} size="large" />
                       </span>
+
+                      {isCorrect && (
+                        <span className="ml-3 flex shrink-0 items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                          <CheckCircle2 className="h-4 w-4" /> Correct
+                        </span>
+                      )}
                     </label>
                   );
                 })}
@@ -849,7 +866,7 @@ export function TestTakingScreen({
               <Button
                 variant="outline"
                 onClick={() => handleSaveAction(false)}
-                disabled={isSavingAnswer || isPastDue || !hasContent}
+                disabled={isSavingAnswer || isLocked || !hasContent}
                 className="h-9 w-full min-w-0 px-1 text-xs sm:h-9 sm:w-auto sm:px-4 sm:text-sm bg-emerald-600/10 border-emerald-500/50 hover:bg-emerald-600 hover:text-white text-emerald-400 font-semibold sm:min-w-[100px]"
               >
                 {isSavingAnswer ? "Saving..." : "Save"}
@@ -857,7 +874,7 @@ export function TestTakingScreen({
 
               <Button
                 onClick={() => handleSaveAction(true)}
-                disabled={isSavingAnswer || isPastDue || currentIndex === questions.length - 1 || !hasContent}
+                disabled={isSavingAnswer || isLocked || currentIndex === questions.length - 1 || !hasContent}
                 className="h-9 w-full min-w-0 px-1 text-xs sm:h-9 sm:w-auto sm:px-4 sm:text-sm bg-orange-600 hover:bg-orange-700 text-white font-semibold sm:min-w-[140px]"
               >
                 Save & Next
